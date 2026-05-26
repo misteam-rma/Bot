@@ -11,7 +11,7 @@ const CONFIG = {
      * - Local dev  : "http://localhost:8000"
      * - Production : "https://your-backend-domain.com"
      */
-    API_BASE_URL: "http://localhost:8000",
+    API_BASE_URL: window.location.origin,
 
     /**
      * How many past conversation turns to send with each request.
