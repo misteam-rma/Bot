@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from langchain_openai import ChatOpenAI
 
 from .core.config import settings
-from .db import db
+from .sheets import get_spreadsheet
 from .agent import build_agent
 from .api.routes import router
 
@@ -24,14 +24,38 @@ from .api.routes import router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Build the agent once at startup and store it in app.state."""
+    # Cerebras exposes an OpenAI-compatible API
     llm = ChatOpenAI(
         model=settings.LLM_MODEL,
         temperature=settings.LLM_TEMPERATURE,
-        api_key=settings.OPENAI_API_KEY,
+        openai_api_key=settings.CEREBRAS_API_KEY,
+        openai_api_base="https://api.cerebras.ai/v1",
         streaming=True,
     )
-    app.state.agent = build_agent(llm, db)
-    print("✅  Botivate AI agent compiled and ready.")
+    # Warm-up: verify Google Sheet connection
+    ss = get_spreadsheet()
+    print(f"[SUCCESS] Connected to Google Sheet: {ss.title}")
+
+    # Preload core tables in background to warm up SQLite cache
+    def preload_cache():
+        import time
+        # Small delay to let the app start first
+        time.sleep(1)
+        print("[LOADING] Starting background preloading of core tables into SQLite database...")
+        core_sheets = ["DB_Format", "DATA", "RAW DATA", "RAW DATA2", "Query_Master"]
+        for sheet_name in core_sheets:
+            try:
+                from .sheets import ensure_table_loaded
+                ensure_table_loaded(sheet_name)
+            except Exception as e:
+                print(f"[WARNING] Background preloading failed for tab '{sheet_name}': {e}")
+        print("[SUCCESS] Background preloading of core tables completed.")
+
+    import threading
+    threading.Thread(target=preload_cache, daemon=True).start()
+
+    app.state.agent = build_agent(llm)
+    print("[SUCCESS] Botivate AI agent compiled and ready.")
     yield
     # (optional teardown here)
 

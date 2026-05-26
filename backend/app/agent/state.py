@@ -12,17 +12,17 @@ from pydantic import BaseModel
 # ---------------------------------------------------------------------------
 
 class DatabaseQuery(BaseModel):
-    """The user is asking a question that requires a database query, or can be solved by an sql query"""
+    """Call this when the user asks a question to fetch, count, sum, list, or search information, stats, status, or details from the finance sheets (e.g. pending tasks, money from market, queries, reports, banks, doers). This includes colloquial Hinglish queries like 'market se kitna paisa lena h', 'kiska kaam pending h', 'tasks done status', 'bank query list'."""
     pass
 
 
 class Conversation(BaseModel):
-    """The user is greeting, making small talk, or asking a general knowledge question not related to database or cannot be handled with sql."""
+    """Call this when the user is greeting (e.g., 'hi', 'hello'), thanking ('thanks', 'shukriya'), making small talk, or asking general knowledge questions unrelated to the spreadsheet database."""
     pass
 
 
 class TaskCreation(BaseModel):
-    """The user is trying to create a new task, or add more details to a task in progress"""
+    """Call this ONLY when the user explicitly commands to create, add, record, assign, or schedule a new task (e.g., 'assign report upload to Rohan', 'create a task for Pulkit on Friday', 'add task to check sanction letter')."""
     pass
 
 

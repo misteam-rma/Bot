@@ -76,10 +76,9 @@ function resetInput() {
 
 /**
  * Render time-of-day greeting HTML.
- * @param {string} name  – director's first name
  * @returns {string}
  */
-function buildGreetingHTML(name) {
+function buildGreetingHTML() {
     const hour = new Date().getHours();
     let timeOfDay;
 
@@ -92,11 +91,10 @@ function buildGreetingHTML(name) {
     }
 
     return `
-        <p>Good ${timeOfDay} ${name} Sir,</p>
-        <p>I can provide you reports on Purchase, PO Pending, Sales Orders, and more.</p>
-        <p>I can also create tasks for you.</p>
-        <p>Please let me know which report you'd like to see today.</p>
-        <p>For any other queries, please provide context, and what you want to see.</p>
+        <p>Good ${timeOfDay}! Welcome 👋</p>
+        <p>I can help you with your Finance Management System — track loan projects, check task status, view reports, and more.</p>
+        <p>I can also create tasks and look up query records for you.</p>
+        <p>What would you like to know?</p>
     `;
 }
 

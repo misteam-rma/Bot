@@ -13,9 +13,6 @@ const CONFIG = {
      */
     API_BASE_URL: "http://localhost:8000",
 
-    /** Persona shown in the greeting message */
-    DIRECTOR_NAME: "Satyendra",
-
     /**
      * How many past conversation turns to send with each request.
      * 1 turn = 1 human message + 1 AI message.

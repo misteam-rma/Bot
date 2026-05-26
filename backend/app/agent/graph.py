@@ -21,19 +21,18 @@ from .nodes import (
 from .edges import decide_intent_path, decide_result_status, decide_response_type
 
 
-def build_agent(llm, db):
+def build_agent(llm):
     """
-    Inject LLM + DB resources into the node layer, then compile the graph.
+    Inject LLM resource into the node layer, then compile the graph.
 
     Args:
-        llm: A LangChain LLM instance (e.g. ChatOpenAI).
-        db:  A LangChain SQLDatabase instance.
+        llm: A LangChain LLM instance (e.g. ChatOpenAI pointed at Cerebras).
 
     Returns:
         Compiled LangGraph CompiledStateGraph ready to .invoke().
     """
     # Inject shared resources into the nodes module
-    build_nodes(llm, db)
+    build_nodes(llm)
 
     graph = StateGraph(AgentState)
 

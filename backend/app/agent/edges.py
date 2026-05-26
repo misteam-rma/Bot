@@ -18,7 +18,7 @@ def decide_result_status(state: AgentState) -> str:
     retries = int(state.get("retries") or 0)
     if "Error:" in result_text:
         print("--- Query failed. Looping back to generate a new query. ---")
-        return "handle_error" if retries > 7 else "generate_query"
+        return "handle_error" if retries > 3 else "generate_query"
     return "summarize_result"
 
 

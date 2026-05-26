@@ -19,7 +19,8 @@ fastapi
 fastapi-cli
 fastapi-cloud-cli
 frozenlist
-greenlet
+google-auth
+gspread
 h11
 h2
 hpack
@@ -51,10 +52,7 @@ openai
 orjson
 ormsgpack
 packaging
-postgrest
 propcache
-psycopg2-binary
-pycparser
 pydantic
 pydantic-settings
 pydantic_core
@@ -65,7 +63,6 @@ python-dotenv
 python-multipart
 pytz
 PyYAML
-realtime
 regex
 requests
 requests-toolbelt
@@ -76,13 +73,8 @@ sentry-sdk
 shellingham
 six
 sniffio
-SQLAlchemy
 starlette
-storage3
 StrEnum
-supabase
-supabase-auth
-supabase-functions
 tenacity
 tiktoken
 tqdm

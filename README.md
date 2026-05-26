@@ -1,6 +1,6 @@
 # Botivate AI
 
-> A conversational AI assistant backed by LangGraph + GPT-4 that answers database queries, generates SQL reports, and creates tasks — served through a clean FastAPI backend and a pure HTML/CSS/JS frontend.
+> A conversational AI assistant backed by LangGraph + Cerebras (Llama 3.1) that answers questions from Google Sheets data, generates reports, and creates tasks — served through a clean FastAPI backend and a pure HTML/CSS/JS frontend.
 
 ---
 
@@ -12,21 +12,22 @@ botivate-ai/
 │   ├── app/
 │   │   ├── __init__.py
 │   │   ├── main.py              ← FastAPI app factory + lifespan
-│   │   ├── db.py                ← SQLAlchemy engine + LangChain SQLDatabase
+│   │   ├── sheets.py            ← Google Sheets client (gspread)
 │   │   ├── schemas.py           ← Pydantic request / response models
 │   │   ├── api/
 │   │   │   ├── __init__.py
-│   │   │   └── routes.py        ← POST /chat  endpoint
+│   │   │   └── routes.py        ← POST /chat + /chat/stream endpoints
 │   │   ├── core/
 │   │   │   ├── __init__.py
-│   │   │   └── config.py        ← All env vars in one place (Settings class)
+│   │   │   └── config.py        ← All env vars in one place
 │   │   └── agent/
 │   │       ├── __init__.py
-│   │       ├── state.py         ← AgentState TypedDict + intent Pydantic models
+│   │       ├── state.py         ← AgentState TypedDict + intent models
 │   │       ├── tools.py         ← Custom LangChain @tool functions
 │   │       ├── nodes.py         ← All LangGraph node functions
 │   │       ├── edges.py         ← Conditional edge / routing functions
-│   │       └── graph.py         ← StateGraph compilation  (build_agent)
+│   │       └── graph.py         ← StateGraph compilation (build_agent)
+│   ├── service_account.json     ← Google Service Account key (NOT committed)
 │   ├── .env.example
 │   └── requirements.txt
 │
@@ -35,7 +36,7 @@ botivate-ai/
 │   ├── css/
 │   │   └── style.css            ← All styles
 │   └── js/
-│       ├── config.js            ← API URL + constants (edit here for deploy)
+│       ├── config.js            ← API URL + constants
 │       ├── ui.js                ← DOM helpers (addMessage, buildChatHistory…)
 │       ├── api.js               ← fetch wrapper for the backend
 │       └── app.js               ← Event wiring + main logic
@@ -49,38 +50,73 @@ botivate-ai/
 
 ```
 Browser (frontend)
-      │  POST /chat  { question, chat_history }
+      │  POST /chat/stream  { question, chat_history }
       ▼
 FastAPI (backend/app/main.py)
       │
-      └─► POST /chat  →  routes.py
+      └─► POST /chat/stream  →  routes.py
                 │
                 └─► LangGraph Agent (agent/graph.py)
                           │
                     ┌─────▼──────┐
-                    │  classify  │  intent: DatabaseQuery | TaskCreation | Conversation
+                    │  classify  │  intent: SheetQuery | TaskCreation | Conversation
                     └─────┬──────┘
                  ┌────────┼────────────┐
-          DB Query    Task Flow    Conversation
+          Sheet Query   Task Flow    Conversation
                 │          │            │
-         generate SQL  analyze /    handle_conversation
-         execute SQL   followup /   (tools: datetime)
-         summarize     create_task
+         fetch_data    analyze /    handle_conversation
+         (Google       followup /   (tools: datetime)
+          Sheets)      create_task
+         summarize        │
+                │         │
+              answer    answer
                 │
-              answer
-                │
-      ◄─────────────── JSON { "answer": "…" }
+      ◄─────────────── SSE { "chunk": "…" }
 ```
 
 ---
 
 ## Prerequisites
 
-| Requirement      | Version  |
-|-----------------|----------|
-| Python          | 3.11 +   |
-| PostgreSQL      | 13 +     |
-| Node (optional) | any      |
+| Requirement                  | Version |
+|-----------------------------|---------|
+| Python                      | 3.11+   |
+| Google Cloud Service Account | —       |
+| Cerebras API Key             | —       |
+
+---
+
+## Getting the `service_account.json`
+
+Follow these steps to create a Google Cloud service account and get the JSON key file:
+
+### Step 1: Create a Google Cloud Project
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Click the project dropdown at the top → **New Project**
+3. Enter a name (e.g., `botivate-sheets`) and click **Create**
+4. Select the newly created project
+
+### Step 2: Enable Required APIs
+1. Go to **APIs & Services → Library**
+2. Search for **"Google Sheets API"** → Click it → Click **Enable**
+3. Search for **"Google Drive API"** → Click it → Click **Enable**
+
+### Step 3: Create a Service Account
+1. Go to **APIs & Services → Credentials**
+2. Click **Create Credentials → Service Account**
+3. Enter a name (e.g., `botivate-sheets-bot`) and click **Create and Continue**
+4. Skip the optional role and access steps → Click **Done**
+
+### Step 4: Download the JSON Key
+1. Click on the service account you just created
+2. Go to the **Keys** tab
+3. Click **Add Key → Create new key → JSON → Create**
+4. A JSON file will be downloaded — save it as `service_account.json` in the `backend/` directory
+
+### Step 5: Share Your Google Sheet
+1. Open the downloaded `service_account.json` and copy the `client_email` value (e.g., `botivate-sheets-bot@your-project.iam.gserviceaccount.com`)
+2. Open your Google Sheet in the browser
+3. Click **Share** → paste the `client_email` → give **Editor** access → Click **Send**
 
 ---
 
@@ -109,19 +145,22 @@ cp .env.example .env
 Open `.env` and fill in:
 
 ```env
-DATABASE_URI=postgresql+psycopg2://user:password@localhost:5432/yourdb
-OPENAI_API_KEY=sk-...
+GOOGLE_SHEET_URL=https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit
+CEREBRAS_API_KEY=csk-...
 ```
+
+Make sure `service_account.json` is in the `backend/` directory (see [Getting the service_account.json](#getting-the-service_accountjson) above).
 
 All available settings:
 
-| Variable          | Required | Default    | Description                                    |
-|-------------------|----------|------------|------------------------------------------------|
-| `DATABASE_URI`    | ✅ Yes   | —          | Full PostgreSQL connection URI                 |
-| `OPENAI_API_KEY`  | ✅ Yes   | —          | Your OpenAI API key                            |
-| `LLM_MODEL`       | No       | `gpt-4.1`  | OpenAI model name                              |
-| `LLM_TEMPERATURE` | No       | `0`        | LLM temperature (0 = deterministic)            |
-| `ALLOWED_ORIGINS` | No       | `*`        | Comma-separated CORS origins                   |
+| Variable                       | Required | Default                | Description                                   |
+|-------------------------------|----------|------------------------|-----------------------------------------------|
+| `GOOGLE_SHEET_URL`            | ✅ Yes   | —                      | Full URL of the Google Sheet                  |
+| `GOOGLE_SERVICE_ACCOUNT_FILE` | No       | `service_account.json` | Path to Google Service Account JSON key file  |
+| `CEREBRAS_API_KEY`            | ✅ Yes   | —                      | Your Cerebras API key                         |
+| `LLM_MODEL`                   | No       | `llama3.1-8b`          | Cerebras model name                           |
+| `LLM_TEMPERATURE`             | No       | `0`                    | LLM temperature (0 = deterministic)           |
+| `ALLOWED_ORIGINS`             | No       | `*`                    | Comma-separated CORS origins                  |
 
 ### 4. Start the server
 
@@ -133,11 +172,13 @@ The API is now live at **http://localhost:8000**
 
 #### Available endpoints
 
-| Method | Path      | Description                     |
-|--------|-----------|---------------------------------|
-| POST   | `/chat`   | Main chat endpoint              |
-| GET    | `/health` | Returns `{"status": "ok"}`      |
-| HEAD   | `/`       | Uptime / load-balancer check    |
+| Method | Path           | Description                     |
+|--------|---------------|---------------------------------|
+| POST   | `/chat`        | Main chat endpoint              |
+| POST   | `/chat/stream` | Streaming chat (SSE)            |
+| GET    | `/health`      | Returns `{"status": "ok"}`      |
+| HEAD   | `/`            | Uptime / load-balancer check    |
+| GET    | `/`            | Serves the frontend             |
 
 #### Example request
 
@@ -145,7 +186,7 @@ The API is now live at **http://localhost:8000**
 curl -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
   -d '{
-    "question": "How many pending tasks are in the delegation list?",
+    "question": "How many pending tasks are there?",
     "chat_history": []
   }'
 ```
@@ -154,28 +195,7 @@ curl -X POST http://localhost:8000/chat \
 
 ## Frontend Setup
 
-The frontend is a **static site** — no build step required.
-
-### Option A: Open directly in browser
-
-```
-open frontend/index.html
-```
-
-> **Note:** Some browsers block `fetch()` from `file://` URLs due to CORS. Use Option B for local dev.
-
-### Option B: Serve with any static server (recommended for local dev)
-
-```bash
-# Python (built-in)
-cd frontend
-python -m http.server 5500
-
-# Or Node live-server
-npx live-server frontend --port=5500
-```
-
-Then visit **http://localhost:5500**
+The frontend is a **static site** — no build step required. It is served automatically by the backend at `/`.
 
 ### Changing the backend URL
 
@@ -193,20 +213,7 @@ const CONFIG = {
 | Local dev      | `"http://localhost:8000"`            |
 | Production     | `"https://your-api.yourdomain.com"`  |
 
----
-
-## Deployment
-
-### Backend (e.g. Railway, Render, Fly.io)
-
-1. Set environment variables (`DATABASE_URI`, `OPENAI_API_KEY`) in the platform dashboard.
-2. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-3. Set `ALLOWED_ORIGINS` to your frontend's URL.
-
-### Frontend (e.g. Netlify, Vercel, GitHub Pages)
-
-1. Update `API_BASE_URL` in `frontend/js/config.js` to the deployed backend URL.
-2. Deploy the `frontend/` folder as a static site — no build step.
+The footer displays **Powered by [Botivate](https://botivate.in)**.
 
 ---
 
@@ -214,17 +221,16 @@ const CONFIG = {
 
 The agent is a [LangGraph](https://github.com/langchain-ai/langgraph) `StateGraph` with the following nodes:
 
-| Node                   | Responsibility                                              |
-|------------------------|-------------------------------------------------------------|
-| `classify_intent`      | Routes to DatabaseQuery / TaskCreation / Conversation       |
-| `handle_conversation`  | Small talk, greetings, general knowledge                    |
-| `generate_query`       | Writes a PostgreSQL query from the user's question          |
-| `execute_query`        | Runs the query against the database                         |
-| `summarize_result`     | Converts raw SQL results into a readable Markdown answer    |
-| `handle_error`         | Apologises gracefully after > 7 failed query retries        |
-| `analyze_query`        | Extracts task fields from the conversation                  |
-| `ask_followup`         | Asks for missing task fields one at a time                  |
-| `create_task`          | Inserts the completed task into `Ai_Tasks` table            |
+| Node                   | Responsibility                                                  |
+|------------------------|-----------------------------------------------------------------|
+| `classify_intent`      | Routes to SheetQuery / TaskCreation / Conversation              |
+| `handle_conversation`  | Small talk, greetings, general knowledge                        |
+| `fetch_data`           | Decides which Google Sheet tab to query, fetches & filters data |
+| `summarize_result`     | Converts raw sheet data into a readable Markdown answer         |
+| `handle_error`         | Apologises gracefully after > 3 failed fetch retries            |
+| `analyze_query`        | Extracts task fields from the conversation                      |
+| `ask_followup`         | Asks for missing task fields one at a time                      |
+| `create_task`          | Appends the completed task as a new row in Google Sheets        |
 
 ---
 
@@ -233,10 +239,11 @@ The agent is a [LangGraph](https://github.com/langchain-ai/langgraph) `StateGrap
 | What you want to change       | File to edit                          |
 |-------------------------------|---------------------------------------|
 | Intent classification logic   | `backend/app/agent/nodes.py`          |
-| SQL generation prompts        | `backend/app/agent/nodes.py`          |
+| Data fetch / tab selection    | `backend/app/agent/nodes.py`          |
 | Routing / retry logic         | `backend/app/agent/edges.py`          |
 | Graph topology                | `backend/app/agent/graph.py`          |
 | New custom tools               | `backend/app/agent/tools.py`          |
+| Google Sheets integration     | `backend/app/sheets.py`              |
 | API request/response schema   | `backend/app/schemas.py`              |
 | CORS / env config             | `backend/app/core/config.py`          |
 | Frontend API URL              | `frontend/js/config.js`               |
@@ -247,13 +254,15 @@ The agent is a [LangGraph](https://github.com/langchain-ai/langgraph) `StateGrap
 
 ## Troubleshooting
 
-| Symptom                               | Likely cause & fix                                                    |
-|---------------------------------------|-----------------------------------------------------------------------|
-| `DATABASE_URI is not set`             | Missing `.env` file or env var — copy `.env.example` and fill it in  |
-| `CORS error` in browser console       | Add frontend origin to `ALLOWED_ORIGINS` in `.env`                   |
-| `fetch` fails from `file://`          | Serve frontend with a local HTTP server (see Option B above)         |
-| SQL query keeps failing               | Check `DATABASE_URI`; verify table names match the schema            |
-| Task creation silently fails          | Ensure the `Ai_Tasks` table exists with the expected columns         |
+| Symptom                                  | Likely cause & fix                                                          |
+|------------------------------------------|-----------------------------------------------------------------------------|
+| `GOOGLE_SHEET_URL is not set`            | Missing `.env` file or env var — copy `.env.example` and fill it in        |
+| `Service account file not found`         | Place `service_account.json` in `backend/` directory                       |
+| `403 Forbidden` from Google Sheets       | Share the Google Sheet with the service account's `client_email`           |
+| `CORS error` in browser console          | Add frontend origin to `ALLOWED_ORIGINS` in `.env`                         |
+| `fetch` fails from `file://`            | Serve frontend with a local HTTP server or access via backend at `/`       |
+| Sheet data fetch keeps failing           | Check `GOOGLE_SHEET_URL`; verify tab names match                           |
+| Task creation fails                      | Ensure the DATA tab exists and has the expected columns                    |
 
 ---
 

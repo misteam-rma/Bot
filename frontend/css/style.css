@@ -253,13 +253,13 @@ header h1 {
 }
 
 .message-content thead tr {
-    background-color: #e8eaf6;
-    color: #3f51b5;
+    background-color: var(--accent-soft);
+    color: var(--accent-strong);
     font-weight: 600;
 }
 
 .message-content tbody tr:nth-of-type(even) {
-    background-color: var(--light-bg);
+    background-color: #F8FAFC;
 }
 
 .message-content tbody tr:last-of-type {

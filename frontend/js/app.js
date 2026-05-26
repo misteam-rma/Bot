@@ -84,7 +84,7 @@ async function handleSend() {
 function initializeChat() {
     // Inject greeting into the pre-rendered bot bubble
     document.getElementById('initial-greeting').innerHTML =
-        buildGreetingHTML(CONFIG.DIRECTOR_NAME);
+        buildGreetingHTML();
 
     sendButton.disabled = true;
 }
